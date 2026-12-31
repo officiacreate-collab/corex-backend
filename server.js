@@ -60,7 +60,7 @@ app.post('/download', async (req, res) => {
             output: outputFile,
             noCheckCertificates: true,
             noWarnings: true,
-            jsRuntimes: 'deno'
+            jsRuntimes: 'node'
         });
 
         res.download(outputFile, 'song.mp3', () => {
