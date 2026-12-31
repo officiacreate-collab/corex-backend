@@ -3,13 +3,12 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Core Music - Auto Download</title>
+<title>Core Music Downloader</title>
 <style>
   body { margin:0; font-family:system-ui,sans-serif; background:#05070d; color:#fff; display:flex; align-items:center; justify-content:center; min-height:100vh; padding:20px; }
   .box { width:100%; max-width:420px; background:#0e1424; border:1px solid #1e293b; border-radius:20px; padding:22px; }
   h2 { margin:0 0 14px; font-size:18px; }
-  .song-info { background:#0b1120; border:1px solid #334155; border-radius:12px; padding:12px; margin-bottom:12px; font-size:13px; color:#94a3b8; }
-  .song-info b { color:#fff; }
+  input { width:100%; height:48px; padding:0 14px; border-radius:12px; border:1px solid #334155; background:#0b1120; color:#fff; font-size:14px; outline:none; box-sizing:border-box; }
   button { width:100%; height:48px; margin-top:12px; border:none; border-radius:12px; background:linear-gradient(135deg,#00d4ff,#7c5cff); color:#000; font-weight:800; font-size:15px; cursor:pointer; }
   button:disabled { opacity:.6; }
   #status { margin-top:12px; font-size:13px; color:#94a3b8; text-align:center; min-height:18px; }
@@ -18,82 +17,30 @@
 </head>
 <body>
 <div class="box">
-  <h2>🎵 Auto Download</h2>
-  <div class="song-info" id="songInfo">Abhi koi song play nahi ho raha...</div>
-  <button id="btn">⬇️ Current Song Download karo</button>
+  <h2>🎵 YouTube Song Download</h2>
+  <input id="url" placeholder="YouTube link ya song ka naam likho..." />
+  <button id="btn">Download MP3</button>
   <div id="status"></div>
 </div>
 <script>
 const btn = document.getElementById('btn');
+const inp = document.getElementById('url');
 const st = document.getElementById('status');
-const info = document.getElementById('songInfo');
-
-// Current song detect karne ka function
-// (Aapke app me jo global variable ya audio tag hai, use check karega)
-function getCurrentSong() {
-  // 1. Agar aapke app me window.__currentTrack hai (jaise Core Music me)
-  if (window.__currentTrack) {
-    const t = window.__currentTrack;
-    return {
-      title: t.title || t.name || 'Unknown',
-      artist: t.artist || '',
-      url: t.url || (t.videoId ? 'https://www.youtube.com/watch?v=' + t.videoId : null),
-      videoId: t.videoId || null,
-      q: t.title ? (t.title + ' ' + (t.artist || '')).trim() : null
-    };
-  }
-  // 2. Agar audio tag chal raha hai
-  const audio = document.querySelector('audio');
-  if (audio && audio.src) {
-    return { title: 'Audio', artist: '', url: null, q: null, audioSrc: audio.src };
-  }
-  // 3. Now Playing title/artist se
-  const titleEl = document.querySelector('.kvm-np-title, .kvm-mini-title, #kvm-np-title');
-  const artistEl = document.querySelector('.kvm-np-artist, .kvm-mini-artist, #kvm-np-artist');
-  if (titleEl) {
-    const title = titleEl.textContent.trim();
-    const artist = artistEl ? artistEl.textContent.trim() : '';
-    return {
-      title,
-      artist,
-      url: null,
-      q: (title + ' ' + artist).trim()
-    };
-  }
-  // 4. Recently played from localStorage
-  try {
-    const saved = localStorage.getItem('kvm_current_track');
-    if (saved) return JSON.parse(saved);
-  } catch(e) {}
-  return null;
-}
-
-// UI update karo
-function refreshSongInfo() {
-  const s = getCurrentSong();
-  if (!s) {
-    info.innerHTML = 'Abhi koi song play nahi ho raha...';
-    return;
-  }
-  info.innerHTML = `🎶 <b>${s.title || 'Unknown'}</b>${s.artist ? ' — ' + s.artist : ''}`;
-}
-
-setInterval(refreshSongInfo, 1000);
-refreshSongInfo();
 
 btn.onclick = async () => {
-  const s = getCurrentSong();
-  if (!s) { st.textContent = 'Pehle koi song play karo!'; st.className = 'err'; return; }
+  const val = inp.value.trim();
+  if (!val) { st.textContent = 'Pehle link ya song ka naam likho'; st.className = 'err'; return; }
 
-  // Link banao: URL > videoId > search query
+  // Agar link hai to url, warna search query
   let payload = {};
-  if (s.url) payload.url = s.url;
-  else if (s.videoId) payload.videoId = s.videoId;
-  else if (s.q) payload.q = s.q;
-  else { st.textContent = 'Song ka link nahi mil raha!'; st.className = 'err'; return; }
+  if (/(youtube\.com|youtu\.be)/i.test(val)) {
+    payload.url = val;
+  } else {
+    payload.q = val;
+  }
 
   btn.disabled = true; btn.textContent = 'Download ho raha hai...';
-  st.textContent = 'Automatic link mil gaya, MP3 ban raha hai...'; st.className = '';
+  st.textContent = 'MP3 ban raha hai, thoda wait karo...'; st.className = '';
 
   try {
     const res = await fetch('/download', {
@@ -108,13 +55,13 @@ btn.onclick = async () => {
     const blob = await res.blob();
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = (s.title || 'song') + '.mp3';
+    a.download = 'song.mp3';
     document.body.appendChild(a); a.click(); a.remove();
     st.textContent = 'Download ho gaya! ✅'; st.className = 'ok';
   } catch (e) {
     st.textContent = 'Error: ' + e.message; st.className = 'err';
   } finally {
-    btn.disabled = false; btn.textContent = '⬇️ Current Song Download karo';
+    btn.disabled = false; btn.textContent = 'Download MP3';
   }
 };
 </script>
