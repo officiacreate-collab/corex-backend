@@ -57,6 +57,8 @@ app.get('/stream', async (req, res) => {
             noCheckCertificates: true,
             noWarnings: true,
             jsRuntimes: 'node'
+            cookiefile: path.join(__dirname,
+        'cookies.txt'),
         });
 
         const cleanUrl = String(audioUrl).trim().split('\n')[0];
