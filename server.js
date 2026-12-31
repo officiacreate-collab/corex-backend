@@ -13,21 +13,15 @@ app.get('/', (req, res) => {
     res.sendFile(path.join(__dirname, 'index.html'));
 });
 
-// yt-dlp के लिए ऑप्शंस: Android + iOS client इस्तेमाल करेगा ताकि YouTube ब्लॉक न करे
+// yt-dlp के लिए कॉमन ऑप्शंस: Android/iOS/TV क्लाइंट इस्तेमाल करेगा
 function getYtdlpOptions(extra) {
-    const opts = {
+    return {
         noCheckCertificates: true,
         noWarnings: true,
+        jsRuntimes: 'node',
         extractorArgs: 'youtube:player_client=android,ios,tv',
         ...extra
     };
-    
-    // अगर Render पर cookies फाइल मौजूद है तो उसे भी साथ में लगाओ
-    const secretPath = process.env.YTDLP_COOKIES_FILE || '/etc/secrets/youtube-cookies.txt';
-    if (fs.existsSync(secretPath)) {
-        opts.cookies = secretPath;
-    }
-    return opts;
 }
 
 app.post('/download', async (req, res) => {
@@ -73,11 +67,6 @@ app.get('/stream', async (req, res) => {
         console.error('Stream error:', err.message);
         res.status(500).json({ error: 'Stream fail hua', details: err.message });
     }
-});
-
-const PORT = process.env.PORT || 3000;
-app.listen(PORT, '0.0.0.0', () => {
-    console.log('Backend port ' + PORT + ' pe chal raha hai');
 });
 
 const PORT = process.env.PORT || 3000;
