@@ -7,34 +7,45 @@ const path = require('path');
 const app = express();
 app.use(cors());
 app.use(express.json());
-
 app.use(express.static(__dirname));
 
 app.get('/', (req, res) => {
     res.sendFile(path.join(__dirname, 'index.html'));
 });
 
-function buildTarget({ url, videoId, q }) {
-    if (url) return url;
-    if (videoId) return 'https://www.youtube.com/watch?v=' + videoId;
-    if (q) return 'ytsearch1:' + q;
-    return null;
+// Cookies फाइल का रास्ता तय करो और उसे /tmp में कॉपी करो (Permission Error से बचने के लिए)
+const secretCookiesPath = process.env.YTDLP_COOKIES_FILE || '/etc/secrets/youtube-cookies.txt';
+const tempCookiesPath = '/tmp/yt-cookies.txt';
+
+if (fs.existsSync(secretCookiesPath)) {
+    fs.copyFileSync(secretCookiesPath, tempCookiesPath);
+    console.log('Cookies loaded from secret file');
+} else if (fs.existsSync(path.join(__dirname, 'cookies.txt'))) {
+    fs.copyFileSync(path.join(__dirname, 'cookies.txt'), tempCookiesPath);
+    console.log('Cookies loaded from local file');
 }
 
+// yt-dlp के लिए कॉमन ऑप्शंस (JS चैलेंज सॉल्व करने के लिए Node.js और EJS इस्तेमाल करेगा)
+const commonOptions = {
+    noCheckCertificates: true,
+    noWarnings: true,
+    jsRuntimes: 'node',
+    remoteComponents: 'ejs:github',
+    cookies: tempCookiesPath, // yt-dlp-exec में 'cookies' ऑप्शन इस्तेमाल होता है
+};
+
 app.post('/download', async (req, res) => {
-    const target = buildTarget(req.body);
-    if (!target) return res.status(400).json({ error: 'YouTube link ya videoId do' });
+    const { url } = req.body;
+    if (!url) return res.status(400).json({ error: 'YouTube link do' });
 
     const outputFile = path.join(__dirname, 'audio_' + Date.now() + '.mp3');
 
     try {
-        await youtubedl(target, {
+        await youtubedl(url, {
+            ...commonOptions,
             extractAudio: true,
             audioFormat: 'mp3',
             output: outputFile,
-            noCheckCertificates: true,
-            noWarnings: true,
-            jsRuntimes: 'node'
         });
 
         res.download(outputFile, 'song.mp3', () => {
@@ -47,18 +58,14 @@ app.post('/download', async (req, res) => {
 });
 
 app.get('/stream', async (req, res) => {
-    const target = buildTarget(req.query);
-    if (!target) return res.status(400).send('videoId, url ya q do');
+    const { url } = req.query;
+    if (!url) return res.status(400).send('YouTube link do');
 
     try {
-        const audioUrl = await youtubedl(target, {
+        const audioUrl = await youtubedl(url, {
+            ...commonOptions,
             format: 'bestaudio[ext=m4a]/bestaudio',
             getUrl: true,
-            noCheckCertificates: true,
-            noWarnings: true,
-            jsRuntimes: 'node',
-            cookiefile: path.join(__dirname,
-        'cookies.txt'),
         });
 
         const cleanUrl = String(audioUrl).trim().split('\n')[0];
