@@ -3,16 +3,19 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Core Music Downloader</title>
+<title>Core Music - Fast Download</title>
 <style>
-  body { margin:0; font-family:system-ui,sans-serif; background:#05070d; color:#fff; display:flex; align-items:center; justify-content:center; min-height:100vh; padding:20px; }
-  .box { width:100%; max-width:420px; background:#0e1424; border:1px solid #1e293b; border-radius:20px; padding:22px; }
-  h2 { margin:0 0 14px; font-size:18px; }
-  input { width:100%; height:48px; padding:0 14px; border-radius:12px; border:1px solid #334155; background:#0b1120; color:#fff; font-size:14px; outline:none; box-sizing:border-box; }
-  button { width:100%; height:48px; margin-top:12px; border:none; border-radius:12px; background:linear-gradient(135deg,#00d4ff,#7c5cff); color:#000; font-weight:800; font-size:15px; cursor:pointer; }
-  button:disabled { opacity:.6; }
-  #status { margin-top:12px; font-size:13px; color:#94a3b8; text-align:center; min-height:18px; }
+  body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:#05070d; color:#fff; display:flex; align-items:center; justify-content:center; min-height:100vh; padding:16px; }
+  .box { width:100%; max-width:420px; background:#0e1424; border:1px solid #1e293b; border-radius:20px; padding:22px; box-shadow:0 10px 30px rgba(0,0,0,.5); }
+  h2 { margin:0 0 14px; font-size:19px; display:flex; align-items:center; gap:8px; }
+  input { width:100%; height:50px; padding:0 15px; border-radius:14px; border:1px solid #334155; background:#0b1120; color:#fff; font-size:14px; outline:none; box-sizing:border-box; }
+  input:focus { border-color:#00d4ff; }
+  button { width:100%; height:50px; margin-top:12px; border:none; border-radius:14px; background:linear-gradient(135deg,#00d4ff,#7c5cff); color:#000; font-weight:800; font-size:15px; cursor:pointer; transition:opacity .2s; }
+  button:disabled { opacity:.6; cursor:wait; }
+  #status { margin-top:14px; font-size:13.5px; color:#94a3b8; text-align:center; min-height:20px; line-height:1.4; }
   .err { color:#ff2e63; } .ok { color:#22c55e; }
+  .spinner { display:inline-block; width:14px; height:14px; border:2px solid rgba(255,255,255,.3); border-top-color:#fff; border-radius:50%; animation:spin .8s linear infinite; vertical-align:middle; margin-right:6px; }
+  @keyframes spin { to { transform:rotate(360deg); } }
 </style>
 </head>
 <body>
@@ -27,39 +30,86 @@ const btn = document.getElementById('btn');
 const inp = document.getElementById('url');
 const st = document.getElementById('status');
 
+// अगर यूजर ने सीधा लिंक नहीं बल्कि गाने का नाम लिखा है, तो उसे YouTube सर्च लिंक में बदलो
+function buildInputUrl(val) {
+  if (/(youtube\.com|youtu\.be)/i.test(val)) return val;
+  return 'ytsearch1:' + encodeURIComponent(val);
+}
+
 btn.onclick = async () => {
   const val = inp.value.trim();
-  if (!val) { st.textContent = 'Pehle link ya song ka naam likho'; st.className = 'err'; return; }
+  if (!val) { st.textContent = 'पहले YouTube लिंक या गाने का नाम लिखो'; st.className = 'err'; return; }
 
-  // Agar link hai to url, warna search query
-  let payload = {};
-  if (/(youtube\.com|youtu\.be)/i.test(val)) {
-    payload.url = val;
-  } else {
-    payload.q = val;
+  const targetUrl = buildInputUrl(val);
+  const encoded = encodeURIComponent(targetUrl);
+
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span> डाउनलोड हो रहा है...';
+  st.textContent = 'ऑडियो स्ट्रीम निकाला जा रहा है, कुछ सेकंड रुको...'; st.className = '';
+
+  // पहले Invidious API से कोशिश करो (सबसे तेज़ और भरोसेमंद)
+  const invidiousInstances = [
+    'https://inv.nadeko.net',
+    'https://invidious.nerdvpn.de',
+    'https://yewtu.be'
+  ];
+
+  let audioUrl = null;
+
+  for (const inst of invidiousInstances) {
+    try {
+      // सीधे लिंक से videoId निकालो
+      let videoId = null;
+      try {
+        const u = new URL(targetUrl);
+        if (u.hostname.includes('youtu.be')) videoId = u.pathname.slice(1);
+        else videoId = u.searchParams.get('v');
+      } catch(e) {}
+
+      if (!videoId) continue;
+
+      const res = await fetch(`${inst}/api/v1/videos/${videoId}`);
+      if (!res.ok) continue;
+      const data = await res.json();
+      const formats = data.adaptiveFormats || [];
+      const best = formats.find(f => f.type && f.type.startsWith('audio/') && f.url);
+      if (best) { audioUrl = best.url; break; }
+    } catch(e) { continue; }
   }
 
-  btn.disabled = true; btn.textContent = 'Download ho raha hai...';
-  st.textContent = 'MP3 ban raha hai, thoda wait karo...'; st.className = '';
+  // अगर Invidious फेल हो जाए तो Teddytech API से कोशिश करो
+  if (!audioUrl) {
+    try {
+      const res = await fetch(`https://api.nexray.eu.cc/download/youtube/audio?url=${encoded}`);
+      const data = await res.json();
+      // API के रिस्पॉन्स के हिसाब से URL निकालो (अलग-अलग हो सकता है)
+      audioUrl = data.url || data.link || data.download_url || (data.data && data.data.url);
+    } catch(e) {}
+  }
 
+  if (!audioUrl) {
+    st.textContent = 'ऑडियो लिंक नहीं मिल पाया। कृपया दूसरा लिंक ट्राई करो।';
+    st.className = 'err';
+    btn.disabled = false; btn.textContent = 'Download MP3';
+    return;
+  }
+
+  // अब ऑडियो को डाउनलोड करो
   try {
-    const res = await fetch('/download', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload)
-    });
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.error || 'Download fail hua');
-    }
-    const blob = await res.blob();
+    st.textContent = 'ऑडियो डाउनलोड हो रहा है...'; st.className = '';
+    const audioRes = await fetch(audioUrl);
+    const blob = await audioRes.blob();
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
     a.download = 'song.mp3';
     document.body.appendChild(a); a.click(); a.remove();
-    st.textContent = 'Download ho gaya! ✅'; st.className = 'ok';
-  } catch (e) {
-    st.textContent = 'Error: ' + e.message; st.className = 'err';
+    URL.revokeObjectURL(a.href);
+    st.textContent = 'डाउनलोड पूरा हो गया! ✅'; st.className = 'ok';
+  } catch(e) {
+    // अगर सीधा fetch CORS की वजह से ब्लॉक हो, तो लिंक को नए टैब में खोलो
+    st.textContent = 'सीधा डाउनलोड ब्लॉक हुआ, नए टैब में खोल रहे हैं...'; st.className = '';
+    window.open(audioUrl, '_blank');
+    st.textContent = 'नए टैब में ऑडियो खुल गया है, उसे सेव कर लो।'; st.className = 'ok';
   } finally {
     btn.disabled = false; btn.textContent = 'Download MP3';
   }
