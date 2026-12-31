@@ -13,9 +13,8 @@ RUN curl -L https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp \
 
 WORKDIR /app
 
-COPY package*.json ./
-
-RUN npm install express cors yt-dlp-exec --no-package-lock --legacy-peer-deps --ignore-scripts \
+COPY package.json ./
+RUN npm install --no-package-lock --legacy-peer-deps --ignore-scripts \
     && mkdir -p node_modules/yt-dlp-exec/bin \
     && ln -sf /usr/local/bin/yt-dlp node_modules/yt-dlp-exec/bin/yt-dlp
 
