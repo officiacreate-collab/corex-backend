@@ -8,12 +8,16 @@ const app = express();
 app.use(cors());
 app.use(express.json());
 
-// 1. App (HTML) ko backend se hi serve karo
-const publicDir = path.join(__dirname, 'public');
-if (!fs.existsSync(publicDir)) fs.mkdirSync(publicDir);
-app.use(express.static(publicDir));
+// ===== INDEX.HTML SERVE KARNE KA CODE =====
+// index.html root folder me hai, isliye __dirname use kiya hai
+app.use(express.static(__dirname));
 
-// Helper: link ya videoId ya search query ko YouTube target me badlo
+app.get('/', (req, res) => {
+    res.sendFile(path.join(__dirname, 'index.html'));
+});
+// ==========================================
+
+// Link / videoId / search query banane ka helper
 function buildTarget({ url, videoId, q }) {
     if (url) return url;
     if (videoId) return 'https://www.youtube.com/watch?v=' + videoId;
@@ -21,24 +25,21 @@ function buildTarget({ url, videoId, q }) {
     return null;
 }
 
-// 2. SONG STREAM ENDPOINT: /stream?videoId=... ya /stream?url=... ya /stream?q=...
+// STREAM ENDPOINT
 app.get('/stream', async (req, res) => {
     const target = buildTarget(req.query);
     if (!target) return res.status(400).send('videoId, url ya q do');
 
     try {
-        // yt-dlp se direct audio stream URL nikaalo
         const audioUrl = await youtubedl(target, {
             format: 'bestaudio[ext=m4a]/bestaudio',
             getUrl: true,
             noCheckCertificates: true,
             noWarnings: true,
-            jsRuntimes: 'deno'
+            jsRuntimes: 'node'
         });
 
         const cleanUrl = String(audioUrl).trim().split('\n')[0];
-
-        // Seedha audio stream par redirect (browser audio tag isse seedha play karega)
         res.redirect(302, cleanUrl);
     } catch (err) {
         console.error('Stream error:', err.message);
@@ -46,7 +47,7 @@ app.get('/stream', async (req, res) => {
     }
 });
 
-// 3. SONG DOWNLOAD ENDPOINT: /download { url / videoId / q }
+// DOWNLOAD ENDPOINT
 app.post('/download', async (req, res) => {
     const target = buildTarget(req.body);
     if (!target) return res.status(400).json({ error: 'YouTube link ya videoId do' });
@@ -72,6 +73,7 @@ app.post('/download', async (req, res) => {
     }
 });
 
+// RENDER KE LIYE PORT
 const PORT = process.env.PORT || 3000;
 app.listen(PORT, '0.0.0.0', () => {
     console.log('Backend port ' + PORT + ' pe chal raha hai');
