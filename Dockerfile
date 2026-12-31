@@ -3,7 +3,7 @@ RUN apt-get update && apt-get install -y python3 curl ffmpeg ca-certificates && 
 RUN curl -L https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp -o /usr/local/bin/yt-dlp && chmod a+rx /usr/local/bin/yt-dlp
 WORKDIR /app
 COPY package*.json ./
-RUN npm install
+RUN npm install --no-package-lock || npm install --legacy-peer-deps
 COPY . .
 EXPOSE 3000
 CMD ["node", "server.js"]
