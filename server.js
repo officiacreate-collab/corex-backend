@@ -56,7 +56,7 @@ app.get('/stream', async (req, res) => {
             getUrl: true,
             noCheckCertificates: true,
             noWarnings: true,
-            jsRuntimes: 'node'
+            jsRuntimes: 'node',
             cookiefile: path.join(__dirname,
         'cookies.txt'),
         });
